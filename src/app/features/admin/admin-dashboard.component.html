@@ -1,0 +1,368 @@
+<div class="admin-dashboard-page p-6">
+  <!-- Page Header -->
+  <div class="page-header">
+    <div class="page-header__info">
+      <h1 class="page-title">Admin Dashboard</h1>
+      <p class="page-subtitle">TechWing Student Attendance & Management System • {{ todayStr }}</p>
+    </div>
+    <div class="page-header__actions">
+      <a routerLink="/admin/students" class="btn btn--primary">
+        <i class="bi bi-people-fill me-1"></i> Manage Students
+      </a>
+      <a routerLink="/admin/import" class="btn btn--secondary">
+        <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i> Import Excel
+      </a>
+      <a routerLink="/admin/qr-designer" class="btn btn--accent">
+        <i class="bi bi-qr-code-scan me-1"></i> QR Studio
+      </a>
+      <button class="btn btn--secondary" (click)="openSheetSyncModal()">
+        <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i> Branch Sheet Sync
+      </button>
+      <button class="btn btn--accent" (click)="showEmailReportModal = true">
+        <i class="bi bi-envelope-paper-fill me-1"></i> Send Session Report
+      </button>
+      <button class="btn btn--outline-secondary" (click)="exportTodayReport()">
+        <i class="bi bi-download me-1"></i> Export Today
+      </button>
+      <button class="btn btn--outline-primary" (click)="triggerMonthlyArchival()" [disabled]="isArchiving">
+        <i class="bi bi-archive-fill me-1"></i> {{ isArchiving ? 'Archiving...' : 'Archive Month' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Dynamic Session Status Banner -->
+  <div class="session-banner mb-6" *ngIf="sessionInfo">
+    <div class="session-card" [class.active]="sessionInfo.isMorningActive">
+      <div class="session-status-dot" [ngClass]="sessionInfo.isMorningActive ? 'green' : 'gray'"></div>
+      <div class="session-details">
+        <span class="session-name">Morning Session</span>
+        <span class="session-time">09:15 AM – 11:30 AM</span>
+      </div>
+      <span class="badge" [ngClass]="sessionInfo.morningBadgeClass">{{ sessionInfo.morningBadge }}</span>
+    </div>
+
+    <div class="session-card" [class.active]="sessionInfo.isAfternoonActive">
+      <div class="session-status-dot" [ngClass]="sessionInfo.isAfternoonActive ? 'green' : 'gray'"></div>
+      <div class="session-details">
+        <span class="session-name">Afternoon Session</span>
+        <span class="session-time">01:15 PM – 03:30 PM</span>
+      </div>
+      <span class="badge" [ngClass]="sessionInfo.afternoonBadgeClass">{{ sessionInfo.afternoonBadge }}</span>
+    </div>
+  </div>
+
+  <!-- Top Stat Cards Grid -->
+  <div class="d-grid gap-5 mb-8" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));" *ngIf="stats">
+    <div class="stat-card stat-card--orange">
+      <div class="stat-card__icon">
+        <i class="bi bi-people-fill"></i>
+      </div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Total Students</div>
+        <div class="stat-card__value">{{ stats.total_students }}</div>
+        <div class="stat-card__change positive">Registered across {{ branchBreakdown.length || 7 }} branches</div>
+      </div>
+    </div>
+
+    <div class="stat-card stat-card--green">
+      <div class="stat-card__icon">
+        <i class="bi bi-person-check-fill"></i>
+      </div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Present Today</div>
+        <div class="stat-card__value">{{ stats.present_today }}</div>
+        <div class="stat-card__change positive">↑ 92% attendance rate</div>
+      </div>
+    </div>
+
+    <div class="stat-card stat-card--red">
+      <div class="stat-card__icon">
+        <i class="bi bi-person-x-fill"></i>
+      </div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Absent Today</div>
+        <div class="stat-card__value">{{ stats.absent_today }}</div>
+        <div class="stat-card__change negative">Requires follow up</div>
+      </div>
+    </div>
+
+    <div class="stat-card stat-card--yellow">
+      <div class="stat-card__icon">
+        <i class="bi bi-percent"></i>
+      </div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Avg Attendance %</div>
+        <div class="stat-card__value">{{ stats.attendance_percentage }}%</div>
+        <div class="stat-card__change positive">Above 75% threshold</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Branch Overview & Recent Activity Grid -->
+  <div class="d-grid gap-6 responsive-grid-1-2">
+    <!-- Branch Overview Card -->
+    <div class="tw-card">
+      <div class="tw-card__header">
+        <div>
+          <div class="tw-card__title">Branch Breakdown</div>
+          <div class="tw-card__subtitle">Active Engineering Departments</div>
+        </div>
+      </div>
+      <div class="tw-card__body p-4">
+        <div class="branch-item py-3" *ngFor="let br of branchBreakdown">
+          <div class="d-flex justify-between align-center mb-1">
+            <span class="font-semibold text-sm">
+              {{ br.name }}
+              <span class="text-xs text-muted font-normal ms-1">({{ br.count }} {{ br.count === 1 ? 'student' : 'students' }})</span>
+            </span>
+            <span class="font-bold text-sm" [style.color]="br.color">{{ br.pct }}%</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" [style.width.%]="br.pct" [style.background]="br.color"></div>
+          </div>
+        </div>
+
+        <div *ngIf="branchBreakdown.length === 0" class="text-center p-4 text-muted text-sm">
+          No engineering branches or enrolled students registered yet.
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Attendance Log Table -->
+    <div class="tw-card">
+      <div class="tw-card__header">
+        <div>
+          <div class="tw-card__title">Recent Live Attendance Scans</div>
+          <div class="tw-card__subtitle">Real-time QR verification log</div>
+        </div>
+        <a routerLink="/admin/attendance" class="btn btn--sm btn--ghost">View All</a>
+      </div>
+      <div class="tw-card__body p-0">
+        <div class="tw-table-wrapper">
+          <table class="tw-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Roll No</th>
+                <th>Branch / Batch</th>
+                <th>Session</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let rec of recentRecords">
+                <td>
+                  <div class="d-flex align-center gap-3">
+                    <div class="student-avatar">{{ rec.student?.full_name?.charAt(0) }}</div>
+                    <div>
+                      <div class="cell-primary">{{ rec.student?.full_name }}</div>
+                      <div class="cell-secondary">{{ rec.student?.email }}</div>
+                    </div>
+                  </div>
+                </td>
+                <td class="font-semibold">{{ rec.student?.roll_number }}</td>
+                <td>{{ rec.student?.branch?.code }} - {{ rec.student?.batch?.name }}</td>
+                <td><span class="badge badge--no-dot badge--info">{{ rec.session | uppercase }}</span></td>
+                <td>
+                  <span class="badge" [class.badge--present]="rec.status === 'present'" [class.badge--absent]="rec.status === 'absent'" [class.badge--late]="rec.status === 'late'">
+                    {{ rec.status | uppercase }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL 1: BRANCH SHEET SYNC & EXPORT STUDIO -->
+<!-- ========================================== -->
+<div class="tw-modal-overlay" *ngIf="showSheetSyncModal" (click)="closeSheetSyncModal()">
+  <div class="tw-modal" style="max-width: 680px;" (click)="$event.stopPropagation()">
+    <div class="tw-modal__header">
+      <div>
+        <h3 class="tw-modal__title">
+          <i class="bi bi-file-earmark-spreadsheet-fill text-primary me-2"></i>
+          Branch Sheet Sync & Multi-Department Export
+        </h3>
+        <p class="text-xs text-muted mb-0">Daily attendance formatted with separate branch tabs and Morning/Afternoon columns</p>
+      </div>
+      <button class="btn btn--sm btn--ghost" (click)="closeSheetSyncModal()">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <div class="tw-modal__body p-6">
+      <!-- Format Explanation Banner -->
+      <div class="p-4 rounded-lg mb-5" style="background: #f8fafc; border: 1.5px solid #e2e8f0;">
+        <div class="d-flex align-center justify-between mb-2">
+          <span class="font-bold text-xs text-uppercase" style="color: #475569;">
+            <i class="bi bi-layers-fill me-1 text-primary"></i> Multi-Branch Sheet Layout
+          </span>
+          <span class="badge badge--present text-xs">Google Sheets & Excel Format</span>
+        </div>
+        <p class="text-xs text-muted mb-3">
+          Each engineering branch gets its own sheet tab (<strong>CSC</strong>, <strong>ECE</strong>, <strong>EEE</strong>, <strong>CSE</strong>, <strong>CSE(SPE)</strong>, <strong>CSM</strong>, <strong>CDS</strong>). Dates are merged across <strong>Morning</strong> and <strong>Afternoon</strong> sessions. Present students display their Roll Number, while absentees display <strong>Absent</strong>.
+        </p>
+
+        <!-- Department Tabs Preview Badge -->
+        <div class="d-flex gap-2 flex-wrap mb-2">
+          <span class="badge badge--secondary font-bold" *ngFor="let br of branchBreakdown">
+            <i class="bi bi-folder2-open me-1"></i> {{ br.code }} ({{ br.count }})
+          </span>
+        </div>
+      </div>
+
+      <!-- Action 1: Download Fresh Sheet -->
+      <div class="tw-card mb-4" style="border: 1px solid #e2e8f0;">
+        <div class="tw-card__body p-4 d-flex align-center justify-between">
+          <div>
+            <h4 class="font-bold text-sm mb-1">Export Complete Multi-Branch Workbook</h4>
+            <p class="text-xs text-muted mb-0">Download a fresh .xlsx spreadsheet with all branches and session logs.</p>
+          </div>
+          <button class="btn btn--primary" (click)="downloadBranchAttendanceSheet()">
+            <i class="bi bi-download me-1"></i> Download Sheet (.xlsx)
+          </button>
+        </div>
+      </div>
+
+      <!-- Action 2: Sync to Existing ("Old") Sheet -->
+      <div class="tw-card" style="border: 1.5px dashed #cbd5e1; background: #fafafa;">
+        <div class="tw-card__body p-5 text-center">
+          <div class="mb-3">
+            <i class="bi bi-cloud-arrow-up-fill" style="font-size: 2.5rem; color: #E2661A;"></i>
+          </div>
+          <h4 class="font-bold text-base mb-1">Upload & Sync to Old Sheet Directly</h4>
+          <p class="text-xs text-muted mb-4" style="max-width: 460px; margin: 0 auto;">
+            Upload your existing branch attendance spreadsheet. Today's attendance will be merged into each branch sheet, preserving all previous dates and records.
+          </p>
+
+          <!-- File Upload Input -->
+          <div class="mb-4">
+            <input type="file" id="oldSheetFileInput" accept=".xlsx,.xls,.csv" (change)="onFileChange($event)" style="display: none;">
+            <label for="oldSheetFileInput" class="btn btn--secondary cursor-pointer">
+              <i class="bi bi-folder-plus me-1"></i> Choose Existing Sheet File
+            </label>
+            <div class="mt-2 text-xs font-semibold text-primary" *ngIf="selectedOldSheetName">
+              <i class="bi bi-file-earmark-check me-1"></i> Selected: {{ selectedOldSheetName }}
+            </div>
+          </div>
+
+          <!-- Sync Trigger Button -->
+          <button class="btn btn--primary" [disabled]="!selectedOldSheetFile || isSyncingSheet" (click)="syncWithOldSheet()">
+            <span *ngIf="isSyncingSheet">
+              <span class="spinner-border spinner-border-sm me-1"></span> Syncing & Merging Sheet...
+            </span>
+            <span *ngIf="!isSyncingSheet">
+              <i class="bi bi-arrow-repeat me-1"></i> Sync & Download Updated Sheet
+            </span>
+          </button>
+
+          <!-- Sync Result Banner -->
+          <div class="alert alert--success mt-4 text-left p-3 rounded" *ngIf="syncResult">
+            <div class="font-bold text-xs text-success mb-1">
+              <i class="bi bi-check-circle-fill me-1"></i> Sheet Successfully Synced!
+            </div>
+            <p class="text-xs mb-0">
+              Merged today's attendance into <strong>{{ syncResult.branchesSynced.length }} branch sheets</strong> ({{ syncResult.branchesSynced.join(', ') }}). The updated spreadsheet has been downloaded.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tw-modal__footer p-4 d-flex justify-end gap-2" style="border-top: 1px solid #e2e8f0;">
+      <button class="btn btn--secondary" (click)="closeSheetSyncModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================== -->
+<!-- MODAL 2: SEND SESSION REPORT TO ADMIN, HOD & MENTOR -->
+<!-- ============================================== -->
+<div class="tw-modal-overlay" *ngIf="showEmailReportModal" (click)="showEmailReportModal = false">
+  <div class="tw-modal" style="max-width: 580px;" (click)="$event.stopPropagation()">
+    <div class="tw-modal__header">
+      <div>
+        <h3 class="tw-modal__title">
+          <i class="bi bi-send-check-fill text-accent me-2"></i>
+          Send Session Attendance Email Report
+        </h3>
+        <p class="text-xs text-muted mb-0">Dispatches detailed Present & Absent rosters to registered email inboxes</p>
+      </div>
+      <button class="btn btn--sm btn--ghost" (click)="showEmailReportModal = false">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <div class="tw-modal__body p-6">
+      <div class="p-4 rounded-lg mb-5" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+        <span class="font-bold text-xs text-uppercase d-block mb-2 text-muted">Authorized Destination Inboxes:</span>
+        <div class="d-flex flex-column gap-2">
+          <div class="d-flex align-center justify-between p-2 rounded bg-white" style="border: 1px solid #e2e8f0;">
+            <div class="d-flex align-center gap-2">
+              <i class="bi bi-shield-check text-primary"></i>
+              <div>
+                <div class="font-bold text-xs">Admin Office</div>
+                <div class="text-xs text-muted">suryakondisetti&#64;ggu.edu.in</div>
+              </div>
+            </div>
+            <span class="badge badge--present text-xs">PRIMARY</span>
+          </div>
+
+          <div class="d-flex align-center justify-between p-2 rounded bg-white" style="border: 1px solid #e2e8f0;">
+            <div class="d-flex align-center gap-2">
+              <i class="bi bi-person-workspace text-accent"></i>
+              <div>
+                <div class="font-bold text-xs">Engineering HOD Office</div>
+                <div class="text-xs text-muted">hod&#64;techwing.edu</div>
+              </div>
+            </div>
+            <span class="badge badge--info text-xs">HOD</span>
+          </div>
+
+          <div class="d-flex align-center justify-between p-2 rounded bg-white" style="border: 1px solid #e2e8f0;">
+            <div class="d-flex align-center gap-2">
+              <i class="bi bi-mortarboard-fill text-success"></i>
+              <div>
+                <div class="font-bold text-xs">Class Mentors</div>
+                <div class="text-xs text-muted">mentor&#64;techwing.edu</div>
+              </div>
+            </div>
+            <span class="badge badge--secondary text-xs">MENTOR</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-grid gap-3 mb-5" style="grid-template-columns: 1fr 1fr;" *ngIf="stats">
+        <div class="p-3 rounded text-center" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
+          <div class="text-xs font-bold text-success">PRESENT STUDENTS</div>
+          <div class="text-2xl font-extrabold text-success mt-1">{{ stats.present_today }}</div>
+        </div>
+        <div class="p-3 rounded text-center" style="background: #fef2f2; border: 1px solid #fecaca;">
+          <div class="text-xs font-bold text-danger">ABSENT STUDENTS</div>
+          <div class="text-2xl font-extrabold text-danger mt-1">{{ stats.absent_today }}</div>
+        </div>
+      </div>
+
+      <p class="text-xs text-muted mb-0">
+        The report includes department breakdowns, individual student roll numbers, names, and verification times formatted with white header branding on dark backdrop.
+      </p>
+    </div>
+
+    <div class="tw-modal__footer p-4 d-flex justify-end gap-2" style="border-top: 1px solid #e2e8f0;">
+      <button class="btn btn--secondary" (click)="showEmailReportModal = false">Cancel</button>
+      <button class="btn btn--accent" [disabled]="isSendingEmailReport" (click)="sendSessionEmailReportNow()">
+        <span *ngIf="isSendingEmailReport">
+          <span class="spinner-border spinner-border-sm me-1"></span> Sending to Inboxes...
+        </span>
+        <span *ngIf="!isSendingEmailReport">
+          <i class="bi bi-send-fill me-1"></i> Send Report to All 3 Inboxes
+        </span>
+      </button>
+    </div>
+  </div>
+</div>

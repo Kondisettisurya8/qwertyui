@@ -1,0 +1,8 @@
+{
+  "provider": "gmail",
+  "senderEmail": "suryakondisetti@ggu.edu.in",
+  "senderName": "TechWing Attendance System",
+  "appPassword": "oyzi zbyl mqke txag",
+  "smtpHost": "smtp.gmail.com",
+  "smtpPort": 465
+}

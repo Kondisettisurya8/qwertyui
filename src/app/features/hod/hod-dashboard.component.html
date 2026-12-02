@@ -1,0 +1,611 @@
+<div class="hod-dashboard-page p-6">
+  <!-- Top Session & Master Sync Banner -->
+  <div class="master-sync-banner mb-5 d-flex justify-between align-center flex-wrap gap-3">
+    <div class="d-flex align-center gap-3 flex-wrap">
+      <div class="sync-indicator d-flex align-center gap-2">
+        <span class="live-pulse-dot"></span>
+        <span class="font-bold text-xs text-uppercase tracking-wider">Live System Sync</span>
+      </div>
+      <div class="sync-divider"></div>
+      <!-- Morning Session Pill -->
+      <div class="session-pill" [class.active]="sessionInfo?.isMorningActive" [class.completed]="currentSession === 'afternoon'">
+        <i class="bi bi-sun-fill text-warning me-1"></i>
+        <span class="font-semibold text-xs">Morning (09:15 – 11:30 AM):</span>
+        <span class="badge badge--xs ms-1" [class.badge--present]="sessionInfo?.isMorningActive" [class.badge--secondary]="!sessionInfo?.isMorningActive">
+          {{ sessionInfo?.morningBadge || (currentSession === 'afternoon' ? 'COMPLETED' : 'ACTIVE') }}
+        </span>
+      </div>
+      <!-- Afternoon Session Pill -->
+      <div class="session-pill" [class.active]="sessionInfo?.isAfternoonActive" [class.completed]="sessionInfo?.afternoonBadge === 'SESSION COMPLETED'">
+        <i class="bi bi-sunset-fill text-info me-1"></i>
+        <span class="font-semibold text-xs">Afternoon (01:15 – 03:30 PM):</span>
+        <span class="badge badge--xs ms-1" [class.badge--present]="sessionInfo?.isAfternoonActive" [class.badge--secondary]="!sessionInfo?.isAfternoonActive">
+          {{ sessionInfo?.afternoonBadge || (sessionInfo?.isAfternoonActive ? 'ACTIVE' : 'PENDING') }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Master Sheet Status & Quick Sync -->
+    <div class="d-flex align-center gap-2 flex-wrap">
+      <span class="text-xs text-muted">
+        <i class="bi bi-file-earmark-spreadsheet me-1 text-success"></i> Master Sheet: <strong>{{ lastMasterSync }}</strong>
+      </span>
+      <button class="btn btn--xs btn--outline" (click)="syncMasterSheetNow()" [disabled]="isSyncingMaster" title="Synchronize Master Sheet">
+        <i class="bi" [ngClass]="isSyncingMaster ? 'bi-arrow-repeat spin' : 'bi-arrow-repeat me-1'"></i>
+        {{ isSyncingMaster ? 'Syncing...' : 'Sync Master Sheet' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Page Header -->
+  <div class="page-header mb-6">
+    <div class="page-header__info">
+      <div class="d-flex align-center gap-2 mb-1">
+        <h1 class="page-title m-0">HOD Department &amp; Trainee Attendance Monitor</h1>
+        <span class="badge badge--primary">Department Portal</span>
+      </div>
+      <p class="page-subtitle m-0">
+        {{ todayFormatted }} &bull; Department-wide tracking, multi-branch master spreadsheet auto-sync, &amp; session verification
+      </p>
+    </div>
+
+    <!-- Header Actions -->
+    <div class="page-header__actions d-flex gap-2 wrap">
+      <button class="btn btn--primary" (click)="sendEmailToHOD()" [disabled]="isSendingEmail" title="Send Master Sheet with Morning + Afternoon sessions to HOD & Admin">
+        <i class="bi" [ngClass]="isSendingEmail ? 'bi-arrow-repeat spin' : 'bi-envelope-paper-fill me-1'"></i>
+        {{ isSendingEmail ? 'Sending Email...' : 'Email Master Sheet to HOD & Admin' }}
+      </button>
+
+      <button class="btn btn--success" (click)="downloadMasterSpreadsheet()" title="Download Unified Multi-Branch Master Spreadsheet (.xlsx)">
+        <i class="bi bi-file-earmark-excel-fill me-1"></i> Master Sheet (.xlsx)
+      </button>
+
+      <button class="btn btn--secondary" (click)="exportData('pdf')" title="Export Printable PDF Report">
+        <i class="bi bi-printer-fill me-1"></i> Print PDF
+      </button>
+    </div>
+  </div>
+
+  <!-- Dynamic Stat Cards (Reactive to Selected Department) -->
+  <div class="d-grid gap-4 mb-6" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));" *ngIf="stats">
+    <!-- Total Students Card -->
+    <div class="stat-card stat-card--blue">
+      <div class="stat-card__icon"><i class="bi bi-people-fill"></i></div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Total Enrolled Trainees</div>
+        <div class="stat-card__value">{{ stats.total_students }}</div>
+        <div class="stat-card__change positive">
+          <i class="bi bi-building me-1"></i> {{ getBranchName(selectedBranchId) }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Present Today Card -->
+    <div class="stat-card stat-card--green">
+      <div class="stat-card__icon"><i class="bi bi-person-check-fill"></i></div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Present Today</div>
+        <div class="stat-card__value">{{ stats.present_today }}</div>
+        <div class="stat-card__change positive">
+          {{ stats.attendance_percentage }}% Attendance Rate
+        </div>
+      </div>
+    </div>
+
+    <!-- Absent Today Card -->
+    <div class="stat-card stat-card--red">
+      <div class="stat-card__icon"><i class="bi bi-person-x-fill"></i></div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Absent Today</div>
+        <div class="stat-card__value">{{ stats.absent_today }}</div>
+        <div class="stat-card__change negative">
+          {{ stats.total_students > 0 ? (100 - stats.attendance_percentage) : 0 }}% Missed Today
+        </div>
+      </div>
+    </div>
+
+    <!-- Low Attendance Defaulters (<75%) -->
+    <div class="stat-card stat-card--orange" (click)="setTab('alerts')" style="cursor: pointer;" title="View Low Attendance Trainees">
+      <div class="stat-card__icon"><i class="bi bi-exclamation-triangle-fill"></i></div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Below 75% Threshold</div>
+        <div class="stat-card__value">{{ lowAttendanceStudents.length }}</div>
+        <div class="stat-card__change negative">Action Required</div>
+      </div>
+    </div>
+
+    <!-- Active Branches Card -->
+    <div class="stat-card stat-card--purple" (click)="setTab('department')" style="cursor: pointer;" title="View Department Breakdown">
+      <div class="stat-card__icon"><i class="bi bi-diagram-3-fill"></i></div>
+      <div class="stat-card__content">
+        <div class="stat-card__label">Departments Tracked</div>
+        <div class="stat-card__value">{{ branches.length }} Branches</div>
+        <div class="stat-card__change positive">{{ batches.length }} Active Batches</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Navigation Pill Tabs -->
+  <div class="tab-navigation mb-6">
+    <div class="tab-pill-group">
+      <button class="tab-pill-btn" [class.active]="activeTab === 'overview'" (click)="setTab('overview')">
+        <i class="bi bi-table me-1"></i> All Trainees Roster
+        <span class="tab-count">{{ filteredViews.length }}</span>
+      </button>
+
+      <button class="tab-pill-btn" [class.active]="activeTab === 'sessions'" (click)="setTab('sessions')">
+        <i class="bi bi-clock-history me-1"></i> Today's Session Matrix (Morning &amp; Afternoon)
+        <span class="tab-count bg-success">{{ stats?.present_today || 0 }}/{{ stats?.total_students || 0 }}</span>
+      </button>
+
+      <button class="tab-pill-btn" [class.active]="activeTab === 'department'" (click)="setTab('department')">
+        <i class="bi bi-bar-chart-steps me-1"></i> Department Branch Analytics
+        <span class="tab-count">{{ branches.length }} Depts</span>
+      </button>
+
+      <button class="tab-pill-btn tab-pill-btn--alert" [class.active]="activeTab === 'alerts'" (click)="setTab('alerts')">
+        <i class="bi bi-exclamation-diamond-fill me-1"></i> Low Attendance Alerts (&lt; 75%)
+        <span class="tab-count bg-danger">{{ lowAttendanceStudents.length }}</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Filter & Download Center (Shared Across Views) -->
+  <div class="tw-card mb-6 filter-center-card">
+    <div class="tw-card__body p-4">
+      <div class="d-grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
+        <!-- Search Input -->
+        <div>
+          <label class="form-label font-bold text-xs text-uppercase text-muted mb-1 d-block">Search Trainees</label>
+          <div class="input-group">
+            <i class="bi bi-search input-icon"></i>
+            <input type="text" class="form-control" placeholder="Roll No (e.g. 241UAI0070), name, course..."
+              [(ngModel)]="searchQuery" (ngModelChange)="onSearchOrFilterChange()">
+          </div>
+        </div>
+
+        <!-- Department / Branch Filter -->
+        <div>
+          <label class="form-label font-bold text-xs text-uppercase text-muted mb-1 d-block">Department / Branch</label>
+          <select class="form-control" [(ngModel)]="selectedBranchId" (change)="onSearchOrFilterChange()">
+            <option value="">All Departments ({{ students.length }} total)</option>
+            <option *ngFor="let br of branches" [value]="br.id">{{ br.name }} ({{ br.code }})</option>
+          </select>
+        </div>
+
+        <!-- Batch Filter -->
+        <div>
+          <label class="form-label font-bold text-xs text-uppercase text-muted mb-1 d-block">Batch</label>
+          <select class="form-control" [(ngModel)]="selectedBatchId" (change)="onSearchOrFilterChange()">
+            <option value="">All Batches</option>
+            <option *ngFor="let bt of batches" [value]="bt.id">{{ bt.name }}</option>
+          </select>
+        </div>
+
+        <!-- Programme Filter -->
+        <div>
+          <label class="form-label font-bold text-xs text-uppercase text-muted mb-1 d-block">Programme / Track</label>
+          <select class="form-control" [(ngModel)]="selectedProgramme" (change)="onSearchOrFilterChange()">
+            <option value="">All Programmes</option>
+            <option value="skillsync">🔵 SkillSync Only</option>
+            <option value="devgrid">🟠 DevGrid Only</option>
+          </select>
+        </div>
+
+        <!-- Attendance Performance Filter -->
+        <div>
+          <label class="form-label font-bold text-xs text-uppercase text-muted mb-1 d-block">Status / Attendance Filter</label>
+          <select class="form-control" [(ngModel)]="statusFilter" (change)="onSearchOrFilterChange()">
+            <option value="all">All Attendance Levels</option>
+            <option value="present_today">🟢 Present Today Only</option>
+            <option value="absent_today">🔴 Absent Today Only</option>
+            <option value="below75">⚠️ Low Attendance (&lt; 75%)</option>
+            <option value="good">✅ Good Standing (&ge; 75%)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Quick Export Buttons Bar -->
+      <div class="d-flex align-center justify-between wrap gap-3 pt-3 mt-3 border-top">
+        <div class="d-flex align-center gap-2 flex-wrap">
+          <span class="text-xs font-semibold text-muted">Active:</span>
+          <span class="badge badge--no-dot badge--info">{{ getBranchName(selectedBranchId) }}</span>
+          <span class="badge badge--no-dot badge--warning">{{ getBatchName(selectedBatchId) }}</span>
+          <button class="btn btn--xs btn--ghost" *ngIf="selectedBranchId || selectedBatchId || searchQuery || statusFilter !== 'all'"
+            (click)="selectedBranchId = ''; selectedBatchId = ''; searchQuery = ''; statusFilter = 'all'; onSearchOrFilterChange();">
+            Clear Filters
+          </button>
+        </div>
+
+        <div class="d-flex gap-2 wrap">
+          <button class="btn btn--sm btn--success" (click)="exportData('xlsx')">
+            <i class="bi bi-file-earmark-excel me-1"></i> Excel (.xlsx)
+          </button>
+          <button class="btn btn--sm btn--info" (click)="exportData('csv')">
+            <i class="bi bi-filetype-csv me-1"></i> CSV
+          </button>
+          <button class="btn btn--sm btn--warning" (click)="exportData('pdf')">
+            <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+          </button>
+          <button class="btn btn--sm btn--secondary" (click)="exportData('json')">
+            <i class="bi bi-filetype-json me-1"></i> JSON
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 1: ALL TRAINEES ROSTER -->
+  <!-- ========================================================================= -->
+  <div class="tw-card mb-8" *ngIf="activeTab === 'overview'">
+    <div class="tw-card__header d-flex justify-between align-center flex-wrap gap-2">
+      <div>
+        <div class="tw-card__title">Department Trainees Roster ({{ filteredViews.length }})</div>
+        <div class="tw-card__subtitle">Comprehensive student list with attendance aggregate metrics &amp; combo course info</div>
+      </div>
+      <div class="badge badge--info font-semibold">
+        {{ filteredViews.length }} Students Displayed
+      </div>
+    </div>
+
+    <div class="tw-card__body p-0">
+      <div class="tw-table-wrapper">
+        <table class="tw-table">
+          <thead>
+            <tr>
+              <th>Roll Number</th>
+              <th>Student Name</th>
+              <th>Branch / Batch</th>
+              <th>Combo Course</th>
+              <th>Attendance %</th>
+              <th>Present / Total Days</th>
+              <th>Today's Verification</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let v of filteredViews">
+              <td class="font-bold text-primary">{{ v.student.roll_number }}</td>
+              <td>
+                <div class="d-flex align-center gap-3">
+                  <div class="student-avatar">{{ v.student.full_name.charAt(0) }}</div>
+                  <div>
+                    <div class="cell-primary">{{ v.student.full_name }}</div>
+                    <div class="cell-secondary">{{ v.student.email }}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="badge badge--no-dot badge--info">{{ v.student.branch?.code || 'CSE' }}</span>
+                <span class="ms-1 text-xs text-muted">{{ v.student.batch?.name || 'Batch 01' }}</span>
+              </td>
+              <td>
+                <span class="badge badge--no-dot font-bold"
+                  [ngClass]="(v.student.combo_name || '').toLowerCase().includes('devgrid') || (v.student.combo_name || '').toLowerCase().includes('dev grid') ? 'badge--primary' : 'badge--warning'">
+                  {{ v.student.combo_name || 'AWS + AGENTIC-AI' }}
+                </span>
+              </td>
+              <td>
+                <span class="badge font-bold text-sm"
+                  [class.badge--present]="v.summary.percentage >= 75"
+                  [class.badge--absent]="v.summary.percentage < 75">
+                  {{ v.summary.percentage }}%
+                </span>
+              </td>
+              <td>
+                <span class="font-semibold">{{ v.summary.present_days }}</span> / {{ v.summary.total_days }} Days
+              </td>
+              <td>
+                <span class="badge badge--xs font-bold"
+                  [class.badge--present]="v.todayStatus === 'present' || v.todayStatus === 'partial'"
+                  [class.badge--absent]="v.todayStatus === 'absent'"
+                  [class.badge--secondary]="v.todayStatus === 'pending'">
+                  {{ v.todayStatus === 'present' ? '✓ FULL DAY' : (v.todayStatus === 'partial' ? '½ PARTIAL' : (v.todayStatus === 'absent' ? '✗ ABSENT' : 'PENDING')) }}
+                </span>
+              </td>
+              <td>
+                <span class="badge" [class.badge--present]="v.summary.percentage >= 75" [class.badge--warning]="v.summary.percentage < 75">
+                  {{ v.summary.percentage >= 75 ? 'GOOD STANDING' : 'LOW ATTENDANCE' }}
+                </span>
+              </td>
+            </tr>
+
+            <tr *ngIf="filteredViews.length === 0">
+              <td colspan="8" class="text-center py-8 text-muted">
+                No trainee records match your current search or filter criteria.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 2: TODAY'S SESSION MATRIX (MORNING & AFTERNOON) -->
+  <!-- ========================================================================= -->
+  <div class="tw-card mb-8" *ngIf="activeTab === 'sessions'">
+    <div class="tw-card__header d-flex justify-between align-center flex-wrap gap-2">
+      <div>
+        <div class="tw-card__title d-flex align-center gap-2">
+          <i class="bi bi-clock-history text-primary"></i>
+          Today's Live Session Attendance Matrix &bull; {{ todayFormatted }}
+        </div>
+        <div class="tw-card__subtitle">
+          Real-time tracking for Morning (09:15 – 11:30 AM) and Afternoon (01:15 – 03:30 PM) sessions
+        </div>
+      </div>
+
+      <div class="d-flex gap-2 wrap">
+        <button class="btn btn--sm btn--primary" (click)="sendEmailToHOD()" [disabled]="isSendingEmail">
+          <i class="bi" [ngClass]="isSendingEmail ? 'bi-arrow-repeat spin' : 'bi-envelope-paper-fill me-1'"></i>
+          Email Session Report
+        </button>
+        <button class="btn btn--sm btn--success" (click)="downloadMasterSpreadsheet()">
+          <i class="bi bi-file-earmark-excel me-1"></i> Master Sheet (.xlsx)
+        </button>
+      </div>
+    </div>
+
+    <div class="tw-card__body p-0">
+      <div class="tw-table-wrapper">
+        <table class="tw-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Roll Number</th>
+              <th>Student Name</th>
+              <th>Department / Batch</th>
+              <th class="text-center">🌅 Morning Session (09:15 - 11:30)</th>
+              <th class="text-center">🌇 Afternoon Session (01:15 - 03:30)</th>
+              <th class="text-center">Today's Daily Status</th>
+              <th>Overall %</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let v of filteredViews; let i = index">
+              <td class="text-muted text-xs">{{ i + 1 }}</td>
+              <td class="font-bold text-primary">{{ v.student.roll_number }}</td>
+              <td>
+                <div class="d-flex align-center gap-2">
+                  <div class="student-avatar student-avatar--sm">{{ v.student.full_name.charAt(0) }}</div>
+                  <div>
+                    <div class="font-semibold text-xs">{{ v.student.full_name }}</div>
+                    <div class="text-xs text-muted">{{ v.student.email }}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="badge badge--no-dot badge--info">{{ v.student.branch?.code || 'CSE' }}</span>
+                <span class="text-xs text-muted ms-1">{{ v.student.batch?.name || 'Batch 01' }}</span>
+              </td>
+
+              <!-- Morning Session Status -->
+              <td class="text-center">
+                <span *ngIf="v.morningStatus === 'present'" class="badge badge--present font-bold">
+                  ✓ PRESENT {{ formatTime(v.morningScanTime) ? '(' + formatTime(v.morningScanTime) + ')' : '' }}
+                </span>
+                <span *ngIf="v.morningStatus === 'absent'" class="badge badge--absent font-bold">
+                  ✗ ABSENT
+                </span>
+                <span *ngIf="v.morningStatus === 'pending'" class="badge badge--secondary font-bold">
+                  ⏳ PENDING
+                </span>
+              </td>
+
+              <!-- Afternoon Session Status -->
+              <td class="text-center">
+                <span *ngIf="v.afternoonStatus === 'present'" class="badge badge--present font-bold">
+                  ✓ PRESENT {{ formatTime(v.afternoonScanTime) ? '(' + formatTime(v.afternoonScanTime) + ')' : '' }}
+                </span>
+                <span *ngIf="v.afternoonStatus === 'absent'" class="badge badge--absent font-bold">
+                  ✗ ABSENT
+                </span>
+                <span *ngIf="v.afternoonStatus === 'pending'" class="badge badge--secondary font-bold">
+                  ⏳ PENDING
+                </span>
+              </td>
+
+              <!-- Daily Composite Status -->
+              <td class="text-center">
+                <span class="badge font-bold"
+                  [class.badge--present]="v.todayStatus === 'present'"
+                  [class.badge--warning]="v.todayStatus === 'partial'"
+                  [class.badge--absent]="v.todayStatus === 'absent'"
+                  [class.badge--secondary]="v.todayStatus === 'pending'">
+                  {{ v.todayStatus === 'present' ? '✓ FULL ATTENDANCE' : (v.todayStatus === 'partial' ? '½ HALF DAY' : (v.todayStatus === 'absent' ? '✗ ABSENT' : 'PENDING')) }}
+                </span>
+              </td>
+
+              <!-- Overall % -->
+              <td>
+                <span class="font-bold text-xs"
+                  [class.text-success]="v.summary.percentage >= 75"
+                  [class.text-danger]="v.summary.percentage < 75">
+                  {{ v.summary.percentage }}%
+                </span>
+              </td>
+            </tr>
+
+            <tr *ngIf="filteredViews.length === 0">
+              <td colspan="8" class="text-center py-8 text-muted">
+                No session records found matching current criteria.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 3: DEPARTMENT BRANCH ANALYTICS -->
+  <!-- ========================================================================= -->
+  <div class="department-analytics-section mb-8" *ngIf="activeTab === 'department'">
+    <div class="section-heading mb-4 d-flex justify-between align-center flex-wrap gap-2">
+      <div>
+        <h2 class="fs-4 font-bold text-dark m-0">Department &amp; Engineering Branch Analytics</h2>
+        <p class="text-xs text-muted m-0">Live attendance performance breakdown across all registered engineering branches</p>
+      </div>
+      <button class="btn btn--sm btn--success" (click)="downloadMasterSpreadsheet()">
+        <i class="bi bi-file-earmark-spreadsheet me-1"></i> Download Multi-Branch Master Sheet (.xlsx)
+      </button>
+    </div>
+
+    <!-- Branch Cards Grid -->
+    <div class="d-grid gap-4 mb-6" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));">
+      <div class="branch-card" *ngFor="let bm of branchMetrics"
+        [class.selected]="selectedBranchId === bm.id"
+        (click)="selectBranch(bm.id)">
+        <div class="branch-card__header d-flex justify-between align-center mb-3">
+          <div class="d-flex align-center gap-2">
+            <span class="branch-code-badge">{{ bm.code }}</span>
+            <div>
+              <div class="font-bold text-dark text-sm">{{ bm.name }}</div>
+              <div class="text-xs text-muted">{{ bm.totalStudents }} Trainees Enrolled</div>
+            </div>
+          </div>
+          <span class="badge font-bold text-sm"
+            [class.badge--present]="bm.attendancePct >= 75"
+            [class.badge--absent]="bm.attendancePct < 75">
+            {{ bm.attendancePct }}%
+          </span>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="branch-progress-bar mb-3">
+          <div class="branch-progress-fill" [style.width.%]="bm.attendancePct"
+            [class.bg-success]="bm.attendancePct >= 75"
+            [class.bg-danger]="bm.attendancePct < 75"></div>
+        </div>
+
+        <!-- Branch Stats Row -->
+        <div class="branch-stats-grid mb-3">
+          <div class="branch-stat-item">
+            <span class="label">Present Today</span>
+            <span class="value text-success font-bold">{{ bm.presentToday }}</span>
+          </div>
+          <div class="branch-stat-item">
+            <span class="label">Absent Today</span>
+            <span class="value text-danger font-bold">{{ bm.absentToday }}</span>
+          </div>
+          <div class="branch-stat-item">
+            <span class="label">Morning Present</span>
+            <span class="value font-bold text-primary">{{ bm.morningPresent }}</span>
+          </div>
+          <div class="branch-stat-item">
+            <span class="label">Afternoon Present</span>
+            <span class="value font-bold text-info">{{ bm.afternoonPresent }}</span>
+          </div>
+        </div>
+
+        <!-- Branch Footer -->
+        <div class="d-flex justify-between align-center pt-2 border-top">
+          <span class="text-xs" [class.text-danger]="bm.lowAttendanceCount > 0" [class.text-muted]="bm.lowAttendanceCount === 0">
+            <i class="bi bi-exclamation-triangle me-1" *ngIf="bm.lowAttendanceCount > 0"></i>
+            {{ bm.lowAttendanceCount }} Defaulters (&lt; 75%)
+          </span>
+          <button class="btn btn--xs btn--outline" (click)="$event.stopPropagation(); selectedBranchId = bm.id; setTab('sessions');">
+            Inspect Branch <i class="bi bi-arrow-right ms-1"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 4: LOW ATTENDANCE ALERTS (<75%) -->
+  <!-- ========================================================================= -->
+  <div class="tw-card mb-8 alerts-card" *ngIf="activeTab === 'alerts'">
+    <div class="tw-card__header d-flex justify-between align-center flex-wrap gap-2">
+      <div>
+        <div class="tw-card__title text-danger d-flex align-center gap-2">
+          <i class="bi bi-exclamation-octagon-fill"></i>
+          Low Attendance Defaulters Roster (&lt; 75% Threshold)
+        </div>
+        <div class="tw-card__subtitle">
+          Mandatory threshold alert &bull; Trainees flagged for attendance intervention under university regulations
+        </div>
+      </div>
+
+      <div class="d-flex gap-2 wrap">
+        <button class="btn btn--sm btn--danger" (click)="exportData('xlsx')">
+          <i class="bi bi-file-earmark-excel me-1"></i> Download Defaulters List
+        </button>
+      </div>
+    </div>
+
+    <!-- Regulatory Warning Banner -->
+    <div class="p-4 mx-4 mt-4 rounded d-flex align-center gap-3" style="background: #fef2f2; border-left: 4px solid #ef4444;">
+      <i class="bi bi-shield-exclamation text-danger fs-3"></i>
+      <div>
+        <div class="font-bold text-danger text-sm">Regulatory Attendance Requirement Alert</div>
+        <div class="text-xs text-muted">
+          All trainees are required to maintain a minimum of <strong>75% attendance</strong> across Morning &amp; Afternoon training sessions.
+          Trainees below this threshold are flagged automatically for administrative review.
+        </div>
+      </div>
+    </div>
+
+    <div class="tw-card__body p-0 mt-3">
+      <div class="tw-table-wrapper">
+        <table class="tw-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Roll Number</th>
+              <th>Student Name</th>
+              <th>Branch / Batch</th>
+              <th>Current Attendance %</th>
+              <th>Days Present / Total</th>
+              <th>Missed Sessions</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let v of lowAttendanceFiltered; let i = index">
+              <td class="text-muted text-xs">{{ i + 1 }}</td>
+              <td class="font-bold text-danger">{{ v.student.roll_number }}</td>
+              <td>
+                <div class="d-flex align-center gap-2">
+                  <div class="student-avatar student-avatar--danger">{{ v.student.full_name.charAt(0) }}</div>
+                  <div>
+                    <div class="font-semibold text-xs">{{ v.student.full_name }}</div>
+                    <div class="text-xs text-muted">{{ v.student.email }}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="badge badge--no-dot badge--info">{{ v.student.branch?.code || 'CSE' }}</span>
+                <span class="text-xs text-muted ms-1">{{ v.student.batch?.name || 'Batch 01' }}</span>
+              </td>
+              <td>
+                <span class="badge badge--absent font-bold text-sm">
+                  {{ v.summary.percentage }}%
+                </span>
+              </td>
+              <td>
+                <span class="font-semibold">{{ v.summary.present_days }}</span> / {{ v.summary.total_days }} Days
+              </td>
+              <td class="text-danger font-bold">
+                {{ v.summary.absent_days }} Days Absent
+              </td>
+              <td>
+                <button class="btn btn--xs btn--outline" (click)="sendStudentAlert(v)">
+                  <i class="bi bi-bell me-1"></i> Send Alert
+                </button>
+              </td>
+            </tr>
+
+            <tr *ngIf="lowAttendanceFiltered.length === 0">
+              <td colspan="8" class="text-center py-8 text-success font-semibold">
+                <i class="bi bi-check-circle-fill me-1"></i> No trainees below the 75% threshold in this department!
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>

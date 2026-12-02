@@ -1,0 +1,8 @@
+{
+  "name": "techwing-mail-api",
+  "version": "1.0.0",
+  "description": "TechWing Attendance System - Email API",
+  "dependencies": {
+    "nodemailer": "^6.9.10"
+  }
+}

@@ -1,0 +1,14 @@
+.angular
+.firebase
+.git
+.vscode
+.kilo
+node_modules
+**/node_modules
+functions/node_modules
+New folder
+mail-inbox.json
+dist
+out-tsc
+tmp
+*.log
